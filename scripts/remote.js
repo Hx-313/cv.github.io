@@ -88,7 +88,10 @@
         body: JSON.stringify({ action, ...payload })
       });
     } catch {
-      throw new RemoteError("Could not reach Supabase", 0);
+      const message = window.location.protocol === "file:"
+        ? "Open this app from its website or a local web server. The CV gateway blocks file:// pages."
+        : "Could not reach Supabase. Check the network and allowed site origins.";
+      throw new RemoteError(message, 0);
     }
 
     let result = {};

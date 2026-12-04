@@ -25,18 +25,18 @@ supabase functions deploy cv-gateway
 
 Review the migration before applying it. `supabase/config.toml` disables platform JWT verification only for `cv-gateway`; the function performs its own phrase and session checks. Other Edge Functions keep their default JWT verification.
 
-## 3. Configure GitHub Pages without committing keys
+## 3. Configure Vercel without committing keys
 
-In GitHub, open **Settings → Secrets and variables → Actions** and add these repository secrets:
+In Vercel, open the project **Settings → Environment Variables** and add these values for **Production** and **Preview**:
 
 - `SUPABASE_URL`: the project URL.
 - `SUPABASE_PUBLISHABLE_KEY`: the project's publishable key.
 
-Then set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow builds the site and writes these values to `scripts/supabase-config.local.js` in the deployment artifact only; it never commits that generated file. The checked-in config contains empty defaults.
+`vercel.json` runs a small build that copies the static app and writes these values to `dist/scripts/supabase-config.local.js`. The generated config exists only in the deployment artifact, not in Git. Redeploy after adding or changing environment variables; Vercel applies them to new deployments.
 
 The publishable key is designed for browser use and will be visible to visitors in the deployed site. It is not an admin credential. Database access is protected by the Edge Function's custom session checks and database grants. Keep `SUPABASE_SECRET_KEYS`, `CV_GATE_PASSPHRASE`, and `CV_SESSION_SECRET` only in Supabase Edge Function Secrets; never add them to GitHub Actions or browser config.
 
-For local development, create `scripts/supabase-config.local.js` with the project's URL and publishable key. That file is ignored by Git. Never put the server key or access phrase there.
+For local development, the ignored `scripts/supabase-config.local.js` can contain the project URL and publishable key. Do not open `index.html` directly as a `file://` URL; the gateway rejects that origin. From the repository root, run `python -m http.server 8000` and open `http://localhost:8000`. Add `http://localhost:8000` to `CV_ALLOWED_ORIGINS` in Supabase Edge Function Secrets, alongside the Vercel site origin. Never put the server key or access phrase in the local config.
 
 ## 4. Preserve and seed the current CV
 
