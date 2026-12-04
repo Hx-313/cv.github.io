@@ -59,7 +59,8 @@ function updateMaxContentHeight() {
   document.body.removeChild(probe);
 }
 
-function setDensity(density){
+function setDensity(density, { renderNow = true } = {}){
+  if(!['normal','compact','relaxed'].includes(density)) density = 'normal';
   document.body.setAttribute('data-density', density);
   try { localStorage.setItem('cv_density', density); } catch(e){}
   const sel = document.getElementById('densitySelector');
@@ -68,7 +69,7 @@ function setDensity(density){
       b.classList.toggle('active', b.dataset.density === density);
     });
   }
-  render();
+  if(renderNow) render();
 }
 
 // Auto-init density on load
@@ -181,7 +182,7 @@ function adjustScale() {
 
 window.addEventListener('resize', adjustScale);
 
-function render(){
+function render(persist = true){
   const name    = document.getElementById('f-name').value;
   const title   = document.getElementById('f-title').value;
   const phone   = document.getElementById('f-phone').value;
@@ -281,7 +282,7 @@ function render(){
 
   // PROJECTS (paired into 2-col grid rows)
   if(D.projects.length){
-    blocks.push({ type:'section-title', section:'projects', html:'<div class="sec-ttl">Side Projects</div>' });
+    blocks.push({ type:'section-title', section:'projects', html:'<div class="sec-ttl">'+esc(D.sectionTitles.projects || 'Highlighted Projects')+'</div>' });
     for(let i = 0; i < D.projects.length; i += 2) {
       const p1 = D.projects[i];
       const p2 = D.projects[i+1];
@@ -312,7 +313,7 @@ function render(){
 
   // CERTIFICATIONS
   if(D.certs.length){
-    blocks.push({ type:'section-title', section:'certs', html:'<div class="sec-ttl">Certifications</div>' });
+    blocks.push({ type:'section-title', section:'certs', html:'<div class="sec-ttl">'+esc(D.sectionTitles.certs || 'Certifications')+'</div>' });
     D.certs.forEach(function(c, idx){
       let ch = '<div class="cv-cert">';
       ch += '<div class="cv-cert-name">'+bf(c.name)+'</div>';
@@ -424,7 +425,8 @@ function render(){
   }
 
   adjustScale();
-  save();
+  if(typeof updatePageNavigation === 'function') updatePageNavigation();
+  if(persist) save();
 }
 
 function save(){
@@ -437,10 +439,15 @@ function save(){
     D.summary = document.getElementById('f-summary').value;
     D.skills = document.getElementById('f-skills').value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
     localStorage.setItem('cv_data', JSON.stringify(D));
-    if (window.CloudSync && typeof window.CloudSync.queueAutoSync === 'function') {
-      window.CloudSync.queueAutoSync();
-    }
+    localStorage.setItem('cv_local_updated_at', new Date().toISOString());
   } catch(e) {
     console.error("Error saving data:", e);
   }
+  if(window.CVRemote){
+    window.CVRemote.queueSave({
+      version: 1,
+      resume: D,
+      density: localStorage.getItem('cv_density') || 'normal'
+    });
+  } else if(typeof setSyncStatus === 'function') setSyncStatus('local');
 }

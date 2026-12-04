@@ -1,0 +1,209 @@
+/* Private CV persistence through the cv-gateway Edge Function. */
+(function (window) {
+  const SESSION_KEY = "cv_remote_session";
+  const REVISION_KEY = "cv_remote_revision";
+  let revision = Number(localStorage.getItem(REVISION_KEY)) || 0;
+  let timer = null;
+  let expiryTimer = null;
+  let pending = null;
+  let sending = false;
+  let conflicted = false;
+  const listeners = new Set();
+
+  function config() {
+    return window.CV_SUPABASE_CONFIG || {};
+  }
+
+  function isConfigured() {
+    const { url, publishableKey } = config();
+    return typeof url === "string" && /^https:\/\//i.test(url) &&
+      typeof publishableKey === "string" && publishableKey.length > 0;
+  }
+
+  function storedSession() {
+    try {
+      const value = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+      return value && typeof value.token === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function session() {
+    const value = storedSession();
+    return value && Date.parse(value.expiresAt) > Date.now() ? value : null;
+  }
+
+  function hasSession() {
+    return !!session();
+  }
+
+  function clearSession() {
+    localStorage.removeItem(SESSION_KEY);
+    if (expiryTimer) clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+
+  function scheduleExpiry() {
+    if (expiryTimer) clearTimeout(expiryTimer);
+    expiryTimer = null;
+    const value = storedSession();
+    if (!value) return;
+    const remaining = Date.parse(value.expiresAt) - Date.now();
+    if (remaining <= 0) {
+      clearSession();
+      status("locked");
+      return;
+    }
+    expiryTimer = setTimeout(() => {
+      if (session()) scheduleExpiry();
+      else {
+        clearSession();
+        status("locked");
+      }
+    }, Math.min(remaining, 2147480000));
+  }
+
+  function onStatus(callback) {
+    listeners.add(callback);
+    return () => listeners.delete(callback);
+  }
+
+  function status(name, detail) {
+    listeners.forEach((callback) => callback(name, detail));
+  }
+
+  async function request(action, payload = {}) {
+    if (!isConfigured()) throw new RemoteError("Supabase is not configured", 0);
+    const { url, publishableKey } = config();
+    const current = session();
+    const headers = { "Content-Type": "application/json", apikey: publishableKey };
+    if (action !== "login" && current) headers.Authorization = "Bearer " + current.token;
+
+    let response;
+    try {
+      response = await fetch(url.replace(/\/$/, "") + "/functions/v1/cv-gateway", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action, ...payload })
+      });
+    } catch {
+      throw new RemoteError("Could not reach Supabase", 0);
+    }
+
+    let result = {};
+    try { result = await response.json(); } catch {}
+    if (!response.ok) {
+      if (response.status === 401 && action !== "login") clearSession();
+      throw new RemoteError(result.error || "Remote request failed", response.status, result);
+    }
+    return result;
+  }
+
+  function rememberRevision(value) {
+    revision = Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    localStorage.setItem(REVISION_KEY, String(revision));
+  }
+
+  async function login(passphrase) {
+    const result = await request("login", { passphrase });
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: result.token, expiresAt: result.expiresAt }));
+    scheduleExpiry();
+    return result;
+  }
+
+  async function load() {
+    const result = await request("load");
+    conflicted = false;
+    pending = null;
+    if (timer) clearTimeout(timer);
+    rememberRevision(result.revision || 0);
+    return result;
+  }
+
+  async function save(document, expectedRevision = revision) {
+    const result = await request("save", { document, expectedRevision });
+    rememberRevision(result.revision);
+    localStorage.setItem("cv_last_synced_at", result.updatedAt);
+    localStorage.setItem("cv_local_updated_at", result.updatedAt);
+    status("synced", result);
+    return result;
+  }
+
+  async function logout() {
+    try {
+      if (hasSession()) await request("logout");
+    } finally {
+      clearSession();
+      pending = null;
+      if (timer) clearTimeout(timer);
+      status("local");
+    }
+  }
+
+  async function flush() {
+    if (sending || !pending || !hasSession()) return;
+    sending = true;
+    const document = pending;
+    pending = null;
+    status("saving");
+    try {
+      await save(document, revision);
+    } catch (error) {
+      pending = document;
+      if (error.status === 409) status("conflict", error.details);
+      else if (error.status === 401) status("locked", error);
+      else status("offline", error);
+      if (error.status === 409) conflicted = true;
+      return;
+    } finally {
+      sending = false;
+    }
+    if (pending) flush();
+  }
+
+  function queueSave(document) {
+    if (!hasSession()) {
+      status(storedSession() ? "locked" : "local");
+      return;
+    }
+    pending = JSON.parse(JSON.stringify(document));
+    if (conflicted) {
+      status("conflict");
+      return;
+    }
+    if (timer) clearTimeout(timer);
+    status("saving");
+    timer = setTimeout(flush, 900);
+  }
+
+  function markConflict(details) {
+    conflicted = true;
+    status("conflict", details);
+  }
+
+  window.addEventListener("online", () => { if (pending) flush(); });
+  scheduleExpiry();
+
+  class RemoteError extends Error {
+    constructor(message, statusCode, details) {
+      super(message);
+      this.name = "RemoteError";
+      this.status = statusCode;
+      this.details = details;
+    }
+  }
+
+  window.CVRemote = {
+    isConfigured,
+    login,
+    load,
+    save,
+    logout,
+    queueSave,
+    markConflict,
+    onStatus,
+    hasSession,
+    clearSession
+  };
+})(window);

@@ -138,10 +138,7 @@ window.addEventListener('keydown', function(e){
   } else if (mod && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (typeof save === 'function') save();
-    if (window.CloudSync && typeof window.CloudSync.push === 'function') {
-      window.CloudSync.push();
-    }
-    showToast('Saved to local storage & cloud synced');
+    showToast(window.CVRemote && window.CVRemote.hasSession() ? 'Saved locally; cloud sync queued' : 'Saved on this device');
   }
 });
 
