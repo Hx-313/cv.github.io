@@ -63,9 +63,9 @@ The Projects and Certifications heading values are part of the CV document, so t
 
 ## Migration, backup, and public sharing
 
-Before replacing the current app, the user should export a JSON backup from the current version. On the same browser origin, an existing `cv_data` local draft can be offered for first upload when no remote document exists. JSON import remains available after authentication for recovery or first-device migration.
+Before replacing the current app, the user should export a JSON backup from the current version. On the same browser origin, the current `cv_data` local draft is loaded after sign-in and automatically uploaded as the first remote baseline when no remote document exists. Other devices then load that baseline. JSON import remains available after authentication for recovery or first-device migration.
 
-The new static `scripts/data.js` contains only an empty starter structure, not personal CV details. The share-link action is removed because it exposes CV contents to anyone holding the link and conflicts with “only me” access. JSON export remains the explicit offline backup path.
+The static `scripts/data.js` contains a safe fallback structure. On the original browser, the existing local CV is kept and seeded remotely on first sign-in; the private CV content is not copied into the public app bundle. The share-link action is removed because it exposes CV contents to anyone holding the link and conflicts with “only me” access. JSON export remains the explicit offline backup path.
 
 This work removes CV content from the current deployed source. It does not rewrite old Git commits; if prior revisions are publicly accessible, they may still contain the current CV data.
 

@@ -1,0 +1,2 @@
+[functions.cv-gateway]
+verify_jwt = false
