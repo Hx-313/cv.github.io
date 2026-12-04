@@ -126,11 +126,11 @@ Elevation is minimal and structural, avoiding fuzzy or artificial blur overlays:
 ## Components
 
 - **App Toolbar (`#toolbar`)**:
-  - Sticky top header, height 55px.
-  - Contains brand identity, formatting shortcuts (`Bold`, `Link`), AI ATS Tailor trigger, Sync status, Reset, and Print/Export PDF action.
-- **Split-Pane Workspace (`#app`)**:
-  - Left panel (`#form-panel`): 380px fixed width, scrollable, structured into clear collapsible/expandable fieldsets (`.fs`).
-  - Right panel (`#preview-col`): Flexible fluid viewport centering the auto-scaled A4 page canvas with page count and zoom controls.
+  - Sticky, responsive header with workspace mode switch, formatting shortcuts (`Bold`, `Link`), AI ATS Tailor, sync status, backups, sign out, and print/PDF actions.
+- **Guided Workspace (`#app`)**:
+  - Form mode uses a 210px desktop step rail and one scrollable form step. Narrow screens use a labeled native select for section navigation.
+  - Preview mode hides the form and rail, then uses the full workspace for the A4 canvas, density controls, page navigation, and pagination status.
+  - Form and Preview remain separate modes so the editor can use the entire viewport without changing the printed document.
 - **Form Inputs (`.fg`)**:
   - Input height 34px, subtle 1px border (`--line-2`), smooth transition on focus with 2px brand outline ring.
   - Auto-growing textareas for summaries and bullet lists with native keyboard shortcut listener.

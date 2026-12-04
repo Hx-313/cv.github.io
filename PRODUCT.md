@@ -1,20 +1,16 @@
 # Product
 
-## Register
-
-product
-
 ## Users
 
 Software engineers, technical specialists, and career professionals who need an efficient, high-craft CV builder. They edit across multiple devices (work laptop, home PC), need fast formatting without friction, and want recruiter-friendly resumes with clickable project links and exact page budgeting.
 
 ## Product Purpose
 
-A desktop-grade, browser-native CV editor and ATS optimizer that eliminates resume formatting pain. It provides:
+A private, single-user, browser-native CV editor and ATS optimizer that eliminates resume formatting pain. It provides:
 - Live, pixel-exact A4 pagination that intelligently balances content across exact page targets (e.g. 2-page fit without awkward section orphan gaps).
 - Inline hyperlink and rich formatting capabilities inside descriptions for portfolio and project proofs.
 - Ergonomic keyboard-driven editing (`Ctrl+B`, `Ctrl+K`) and responsive workspace panes.
-- Seamless cross-browser and cross-device persistence so work is never lost or desynced across machines.
+- Phrase-gated remote persistence with local-first autosave and explicit conflict handling across devices.
 
 ## Brand Personality
 
@@ -33,7 +29,7 @@ A desktop-grade, browser-native CV editor and ATS optimizer that eliminates resu
 1. **What You See Is What Prints (WYSIWYG Fidelity)**: The on-screen A4 canvas is the literal print sheet. Spacing, typography, and page breaks match the exported PDF 1:1.
 2. **Keyboard-First Ergonomics**: Power users shouldn't have to reach for a mouse to bold a term or add a link. Common formatting tasks have instant hotkeys.
 3. **No Stranded Content (Intelligent Flow)**: Break content at granular boundaries (bullet-level or balanced spacing) rather than dumping whole sections across pages and leaving dead whitespace.
-4. **Resilient Portability**: Edits must sync effortlessly across devices without heavy login walls or fragile single-browser storage.
+4. **Resilient Portability**: Edits sync across the owner's devices while local autosave protects work during network interruptions.
 5. **Clean ATS Compatibility**: Output semantic, machine-readable text and clean link anchors that ATS parsers and human recruiters can parse without corruption.
 
 ## Accessibility & Inclusion
