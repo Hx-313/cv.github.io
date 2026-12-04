@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { clientIp } from "./client-ip.mjs";
 
 type CvDocument = {
   version: 1;
@@ -119,19 +120,12 @@ function getAdminClient() {
   return adminClient;
 }
 
-function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const real = request.headers.get("x-real-ip");
-  // The platform appends the connecting address after any client-supplied values.
-  return (forwarded?.split(",").at(-1) ?? real ?? "unknown").trim().slice(0, 128) || "unknown";
-}
-
 function isCvDocument(value: unknown): value is CvDocument {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const document = value as Partial<CvDocument>;
   return document.version === 1 &&
     !!document.resume && typeof document.resume === "object" && !Array.isArray(document.resume) &&
-    ["normal", "compact", "relaxed"].includes(String(document.density));
+    typeof document.density === "string" && ["normal", "compact", "relaxed"].includes(document.density);
 }
 
 class RequestTooLarge extends Error {}

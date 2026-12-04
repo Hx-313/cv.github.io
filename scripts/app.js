@@ -307,7 +307,9 @@ async function unlockCV(event) {
       setViewMode("form");
       showToast("Opened the saved local draft while offline", "⚠");
     } else {
-      message.textContent = error.status === 401 ? "That access phrase was not accepted." : error.message;
+      message.textContent = error.status === 401 && /access denied/i.test(error.message)
+        ? "That access phrase was not accepted."
+        : error.message;
       message.classList.add("error");
     }
   } finally {
@@ -329,8 +331,8 @@ async function reloadRemoteVersion() {
   }
 }
 
-async function signOut() {
-  try { await CVRemote.logout(); } catch { /* Clear the local gate even when offline. */ }
+function signOut() {
+  CVRemote.logout().catch(() => {});
   replaceResume(createDefaultResume());
   initializeEditor();
   document.getElementById("editor-shell").hidden = true;
@@ -365,7 +367,7 @@ CVRemote.onStatus((state) => {
 
 async function bootstrap() {
   if (!CVRemote.isConfigured()) {
-    showGate("Set the Supabase project URL and publishable key in scripts/supabase-config.js to enable sign-in.");
+    showGate("Supabase is not configured for this build. Add the project URL and publishable key to the deployment secrets.");
     return;
   }
   if (!CVRemote.hasSession()) {

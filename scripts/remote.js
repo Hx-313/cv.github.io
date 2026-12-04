@@ -73,10 +73,10 @@
     listeners.forEach((callback) => callback(name, detail));
   }
 
-  async function request(action, payload = {}) {
+  async function request(action, payload = {}, sessionOverride = null) {
     if (!isConfigured()) throw new RemoteError("Supabase is not configured", 0);
     const { url, publishableKey } = config();
-    const current = session();
+    const current = sessionOverride || session();
     const headers = { "Content-Type": "application/json", apikey: publishableKey };
     if (action !== "login" && current) headers.Authorization = "Bearer " + current.token;
 
@@ -95,7 +95,15 @@
     try { result = await response.json(); } catch {}
     if (!response.ok) {
       if (response.status === 401 && action !== "login") clearSession();
-      throw new RemoteError(result.error || "Remote request failed", response.status, result);
+      const fallback = response.status === 404
+        ? "The CV gateway is not deployed or the project URL is incorrect. See supabase/README.md."
+        : response.status === 403
+          ? "This site origin is not allowed by the CV gateway. Add it to CV_ALLOWED_ORIGINS."
+          : `Remote request failed (${response.status})`;
+      const message = typeof result.error === "string" ? result.error
+        : typeof result.message === "string" ? result.message
+          : fallback;
+      throw new RemoteError(message, response.status, result);
     }
     return result;
   }
@@ -131,14 +139,12 @@
   }
 
   async function logout() {
-    try {
-      if (hasSession()) await request("logout");
-    } finally {
-      clearSession();
-      pending = null;
-      if (timer) clearTimeout(timer);
-      status("local");
-    }
+    const current = session();
+    clearSession();
+    pending = null;
+    if (timer) clearTimeout(timer);
+    status("local");
+    if (current) await request("logout", {}, current);
   }
 
   async function flush() {

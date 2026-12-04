@@ -1,4 +1,4 @@
-// Public Supabase project settings. Never put a secret key or access phrase here.
+// Safe defaults. Production and local values are loaded from the ignored config.
 window.CV_SUPABASE_CONFIG = {
   url: "",
   publishableKey: ""

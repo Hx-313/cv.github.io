@@ -1,2 +1,9 @@
 *.pdf
 .superpowers/
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/functions/.env
+node_modules/
+scripts/supabase-config.local.js
