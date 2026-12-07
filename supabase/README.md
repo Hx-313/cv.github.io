@@ -32,7 +32,7 @@ In Vercel, open the project **Settings → Environment Variables** and add these
 - `SUPABASE_URL`: the project URL.
 - `SUPABASE_PUBLISHABLE_KEY`: the project's publishable key.
 
-`vercel.json` runs a small build that copies the static app and writes these values to `dist/scripts/supabase-config.local.js`. The generated config exists only in the deployment artifact, not in Git. Redeploy after adding or changing environment variables; Vercel applies them to new deployments.
+`vercel.json` runs a small build that copies the static app and writes these values to `dist/scripts/supabase-config.js`. This replaces the checked-in empty defaults in the deployment artifact only; the generated config is not committed. Redeploy after adding or changing environment variables; Vercel applies them to new deployments.
 
 The publishable key is designed for browser use and will be visible to visitors in the deployed site. It is not an admin credential. Database access is protected by the Edge Function's custom session checks and database grants. Keep `SUPABASE_SECRET_KEYS`, `CV_GATE_PASSPHRASE`, and `CV_SESSION_SECRET` only in Supabase Edge Function Secrets; never add them to GitHub Actions or browser config.
 
