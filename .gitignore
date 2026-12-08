@@ -8,3 +8,4 @@ supabase/functions/.env
 node_modules/
 scripts/supabase-config.local.js
 dist/
+/tmp/private-cv-baseline.json

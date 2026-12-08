@@ -137,6 +137,7 @@ window.addEventListener('keydown', function(e){
     }
   } else if (mod && e.key.toLowerCase() === 's') {
     e.preventDefault();
+    if (document.body.classList.contains('public-mode')) return;
     if (typeof save === 'function') save();
     showToast(window.CVRemote && window.CVRemote.hasSession() ? 'Saved locally; cloud sync queued' : 'Saved on this device');
   }

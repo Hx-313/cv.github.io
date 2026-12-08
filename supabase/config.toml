@@ -1,2 +1,8 @@
 [functions.cv-gateway]
 verify_jwt = false
+
+[functions.cv-public]
+verify_jwt = false
+
+[functions.cv-mcp]
+verify_jwt = false

@@ -9,6 +9,7 @@ const output = resolve(root, "dist");
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp(resolve(root, "index.html"), resolve(output, "index.html"));
+await cp(resolve(root, "favicon.svg"), resolve(output, "favicon.svg"));
 await cp(resolve(root, "scripts"), resolve(output, "scripts"), {
   recursive: true,
   filter: (source) => !["supabase-config.js", "supabase-config.local.js", "write-supabase-config.mjs", "build-site.mjs"].includes(basename(source)),

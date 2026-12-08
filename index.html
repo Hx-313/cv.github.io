@@ -3,33 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Private CV Editor</title>
+<title>CV Preview</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;600;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/app.css">
 <link rel="stylesheet" href="styles/resume.css">
 </head>
-<body class="view-form">
+<body class="view-preview public-mode">
 
-<main id="auth-gate" class="auth-gate">
+<main id="auth-gate" class="auth-gate" hidden>
   <form class="auth-card" onsubmit="unlockCV(event)">
     <span class="auth-mark" aria-hidden="true">CV</span>
+    <button class="gate-back" type="button" onclick="returnToPublic()">← View public CV</button>
     <h1>Sign in to your CV</h1>
-    <p class="auth-copy">Enter your private access phrase to open your CV on this device.</p>
+    <p class="auth-copy">Enter your private access phrase to edit your CV. The public preview stays available without signing in.</p>
     <label for="passphrase">Access phrase</label>
-    <input id="passphrase" type="password" autocomplete="current-password" required>
+    <input class="visually-hidden" type="text" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true">
+    <input id="passphrase" name="password" type="password" autocomplete="current-password" required>
     <button id="gate-submit" class="auth-submit" type="submit">Unlock CV</button>
     <p id="gate-message" class="gate-message" aria-live="polite"></p>
     <p id="gate-setup-note" class="gate-setup-note" hidden>Remote access needs Supabase project settings and the Edge Function deployed. See supabase/README.md.</p>
   </form>
 </main>
 
-<div id="editor-shell" hidden>
+<div id="editor-shell">
   <header id="toolbar">
     <div class="tb-brand">
       <span class="tb-mark" aria-hidden="true">CV</span>
-      <span class="tb-brand-txt"><span class="tb-name">CV Editor</span><span class="tb-sub">Private workspace</span></span>
+      <span class="tb-brand-txt"><span class="tb-name">Personal CV</span><span id="workspace-label" class="tb-sub">Read-only public preview</span></span>
       <span id="sync-badge" class="sync-pill sync-pill-idle">Local draft</span>
     </div>
     <div class="mode-switch" role="group" aria-label="Workspace view">
@@ -37,19 +40,37 @@
       <button class="mode-button" data-mode="preview" aria-pressed="false" onclick="setViewMode('preview')">Preview</button>
       <span class="mode-thumb" aria-hidden="true"></span>
     </div>
+    <div id="public-actions" class="public-actions">
+      <span id="public-status" aria-live="polite">Loading CV…</span>
+      <button class="tbtn tbtn-print" onclick="printCV()">Print / PDF</button>
+      <button class="tbtn tbtn-bold" onclick="editCV()">Edit CV</button>
+    </div>
     <div class="tb-actions">
       <button class="tbtn tbtn-bold" id="boldBtn" onclick="applyBold()" title="Select text, then bold it (Ctrl+B)">Bold <span class="kbd-hint">Ctrl+B</span></button>
       <button class="tbtn tbtn-link" id="linkBtn" onclick="openLinkModal()" title="Insert a link on selected text (Ctrl+K)">Link <span class="kbd-hint">Ctrl+K</span></button>
       <button class="tbtn tbtn-ghost" onclick="CVBackup.exportJSON()">Export</button>
       <label class="tbtn tbtn-ghost file-button">Import<input type="file" accept=".json,application/json" onchange="CVBackup.importJSON(this.files[0]);this.value=''"></label>
       <button class="tbtn tbtn-ai" onclick="openAI()">AI Tailor</button>
+      <button class="tbtn tbtn-ghost" onclick="openAgentPanel()">AI connections</button>
       <button class="tbtn tbtn-print" onclick="printCV()">Print / PDF</button>
       <button class="tbtn tbtn-ghost" onclick="resetTemplate()">Reset</button>
       <button class="tbtn tbtn-ghost" onclick="signOut()">Sign out</button>
     </div>
   </header>
 
-  <main id="app">
+  <main id="app" hidden>
+    <section id="remote-baseline-setup" class="remote-baseline-setup" hidden aria-labelledby="remote-baseline-title">
+      <div><strong id="remote-baseline-title">Set up the shared CV</strong><p>The remote CV has no saved version. Import your private JSON baseline before editing; the file stays on this device and only the imported CV is sent to Supabase.</p></div>
+      <div class="remote-baseline-actions">
+        <label class="tbtn tbtn-bold file-button">Import private baseline<input type="file" accept=".json,application/json" onchange="CVBackup.importJSON(this.files[0]);this.value=''"></label>
+        <button class="tbtn tbtn-ghost" type="button" onclick="signOut()">Return to public preview</button>
+      </div>
+    </section>
+    <section id="public-state" class="public-state" aria-live="polite" hidden>
+      <strong id="public-state-title">Loading your CV</strong>
+      <span id="public-state-message">Connecting to the published CV…</span>
+      <button id="public-retry" class="tbtn tbtn-ghost" onclick="loadPublicCV()" hidden>Try again</button>
+    </section>
     <aside id="step-rail" aria-label="CV sections">
       <div class="rail-label">YOUR CV</div>
       <nav id="step-nav" aria-label="Editor steps">
@@ -123,6 +144,27 @@
       <div id="preview-panel"><div id="cv-scale-outer"><div id="cv-scale-wrapper"><div id="cv"></div></div></div></div>
     </section>
   </main>
+</div>
+
+<div id="agent-overlay" class="ai-overlay" onclick="if(event.target===this)closeAgentPanel()">
+  <section class="ai-modal agent-modal" role="dialog" aria-modal="true" aria-labelledby="agent-title">
+    <header class="ai-hd"><h2 id="agent-title" class="ai-title">AI connections and proposals</h2><button class="ai-x" type="button" onclick="closeAgentPanel()" aria-label="Close">×</button></header>
+    <div class="ai-body agent-body">
+      <form class="agent-create" onsubmit="createAgentKey(event)">
+        <div><label class="ai-lbl" for="agent-label">Connection name</label><input id="agent-label" class="ai-input" maxlength="60" required placeholder="e.g. Personal assistant"></div>
+        <button class="ai-btn ai-btn-primary" type="submit">Create key</button>
+      </form>
+      <p class="agent-note">The MCP URL is <code id="agent-mcp-url"></code>. Give an AI client its bearer key separately. Keys can read the CV, read public pages, and submit proposals; only you can approve edits here.</p>
+      <div id="agent-token-card" class="agent-token-card" hidden>
+        <strong>Copy this key now</strong><span>It is shown once and cannot be recovered later.</span>
+        <input id="agent-token" class="ai-input" readonly aria-label="One-time agent key">
+        <div class="agent-token-actions"><button class="ai-btn ai-btn-ghost" type="button" onclick="copyAgentKey()">Copy key</button><button class="ai-btn ai-btn-primary" type="button" onclick="dismissAgentKey()">Done</button></div>
+      </div>
+      <section class="agent-section"><h3>Active and revoked keys</h3><div id="agent-key-list" class="agent-list"></div></section>
+      <section class="agent-section"><h3>AI edit proposals</h3><div id="agent-proposal-list" class="agent-list"></div></section>
+      <p id="agent-panel-message" class="agent-message" aria-live="polite"></p>
+    </div>
+  </section>
 </div>
 
 <div id="cv-sandbox"></div>
@@ -234,6 +276,7 @@
   }
 </script>
 <script src="scripts/remote.js"></script>
+<script src="scripts/agents.js"></script>
 <script src="scripts/ai.js"></script>
 <script src="scripts/app.js"></script>
 </body>

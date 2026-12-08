@@ -30,6 +30,7 @@
         if (!resume || typeof resume !== "object" || Array.isArray(resume)) {
           throw new Error("This file does not contain a CV document.");
         }
+        if (window.initializeRemoteBaseline?.(resume, parsed.density || "normal")) return;
         window.applyResumeDocument(resume, parsed.density || "normal", { save: true });
         showToast("CV backup imported");
       } catch (error) {
