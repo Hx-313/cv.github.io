@@ -136,7 +136,7 @@ The endpoint URL is `/functions/v1/cv-mcp/mcp`.
 **Files:** `supabase/README.md` and project deployment settings described there.
 
 - [ ] Run the static site build with local `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` supplied through the existing ignored local config or environment; confirm no PDF baseline or agent key appears in `dist`.
-- [ ] Deploy additive migration remotely, then deploy `cv-public`, `cv-mcp`, and updated `cv-gateway` from the feature branch.
+- [x] Deploy additive migration remotely, then deploy `cv-public`, `cv-mcp`, and updated `cv-gateway` from the feature branch. (2026-12-08: migration already applied, `db push --dry-run` reports up to date; all three functions redeployed from `codex/private-remote-cv`.)
 - [ ] Manually walk the acceptance criteria in the spec using an anonymous browser, owner login, one valid MCP key, one revoked key, public and blocked URLs, and a stale proposal.
 - [ ] Inspect `git status` and deployment output to confirm only intended source/docs changed and no private baseline artifact is staged or built.
 
@@ -146,4 +146,5 @@ The endpoint URL is `/functions/v1/cv-mcp/mcp`.
 - If any implementation detail changes the approved behavior, record the reason in this plan before continuing.
 - No automated tests are added or run in this plan; all listed checks are manual and build/syntax focused.
 - Review fixes (no behavior change to the approved design): `save()` and Ctrl+S are no-ops in public mode so the read-only preview cannot overwrite the owner's local draft; rendering the public CV preserves the owner's local density preference; the proposal panel distinguishes a stale-revision 409 from an already-reviewed 409.
+- Live smoke check (2026-12-08, after redeploy): `cv-public` GET 200 with the projected CV at revision 1 and POST 405; `cv-mcp` returns 401 for missing, unknown, and malformed bearer keys; `cv-gateway` returns 403 for an unlisted origin; with the publishable key, PostgREST denies `cv_documents`, `cv_sessions`, `cv_login_attempts`, `cv_agent_keys`, `cv_edit_proposals`, and the `approve_cv_edit_proposal` RPC (42501). The pinned HTTP fetcher's `http-parser-js@0.5.10` callback semantics were checked against its source. Owner-session flows (key creation, approve/reject, stale proposal) still need a manual pass by the owner.
 - Build check (2026-12-08): `node --check` passes for all browser scripts; `scripts/build-site.mjs` output contains only the app, scripts, styles, and favicon, with no baseline JSON or key material. Edge Function TypeScript was not type-checked locally (no Deno installed).
