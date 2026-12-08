@@ -375,10 +375,14 @@ async function loadPublicCV() {
     // Rendering the public CV must not overwrite the owner's local draft density.
     let ownerDensity = null;
     try { ownerDensity = localStorage.getItem("cv_density"); } catch {}
-    replaceDocument(document.resume, document.density, { save: false });
-    try { if (ownerDensity) localStorage.setItem("cv_density", ownerDensity); } catch {}
+    // Pagination measures inside #preview-col, so it must be visible before rendering;
+    // a hidden column measures every block as 0px and collapses the CV onto one page.
     state.hidden = true;
     preview.hidden = false;
+    replaceDocument(document.resume, document.density, { save: false });
+    try { if (ownerDensity) localStorage.setItem("cv_density", ownerDensity); } catch {}
+    // Re-paginate once web fonts load; fallback-font metrics can shift page breaks.
+    window.document.fonts?.ready.then(() => { if (loadId === publicLoadId) render(false); }).catch(() => {});
     status.textContent = "Public preview";
     setViewMode("preview");
   } catch (error) {
