@@ -11,6 +11,8 @@ const CV_STEPS = [
 let activeStep = "basics";
 let activeView = "form";
 let currentPreviewPage = 1;
+let remoteBaselineRequired = false;
+let publicLoadId = 0;
 
 function normalizeResume(value) {
   const base = createDefaultResume();
@@ -203,6 +205,9 @@ function initializeEditor() {
 }
 
 function storeRemoteDocument(remoteDocument) {
+  remoteBaselineRequired = false;
+  window.document.body.classList.remove("needs-remote-baseline");
+  window.document.getElementById("remote-baseline-setup").hidden = true;
   const document = remoteDocument.document;
   replaceDocument(document.resume, document.density, { save: false });
   const timestamp = remoteDocument.updatedAt || new Date().toISOString();
@@ -216,6 +221,18 @@ function startFromLocalDraft() {
   const density = localStorage.getItem("cv_density") || "normal";
   replaceDocument(readLocalResume(), density, { save: false });
   setSyncStatus("offline");
+}
+
+function openOfflineEditor() {
+  startFromLocalDraft();
+  document.getElementById("auth-gate").hidden = true;
+  document.getElementById("editor-shell").hidden = false;
+  document.getElementById("app").hidden = false;
+  document.getElementById("public-state").hidden = true;
+  document.getElementById("preview-col").hidden = false;
+  document.body.classList.remove("public-mode");
+  document.getElementById("workspace-label").textContent = "Owner editor";
+  setViewMode("form");
 }
 
 async function openEditor(remoteResult) {
@@ -245,30 +262,38 @@ async function openEditor(remoteResult) {
     }
   } else {
     replaceDocument(local, localStorage.getItem("cv_density") || "normal", { save: false });
-    if (hasResumeContent(D)) {
-      const baseline = { version: 1, resume: D, density: localStorage.getItem("cv_density") || "normal" };
-      try {
-        await CVRemote.save(baseline, remoteResult.revision || 0);
-        showToast("Current CV saved as the remote baseline");
-      } catch (error) {
-        if (error.status === 409) {
-          CVRemote.markConflict(error.details);
-          showToast("Your local CV is safe; a remote version needs review", "⚠");
-        } else {
-          CVRemote.queueSave(baseline);
-          showToast("Your CV is saved locally; remote upload is queued", "⚠");
-        }
-      }
-    } else {
-      setSyncStatus("local");
-    }
+    remoteBaselineRequired = true;
+    setSyncStatus("local");
   }
 
   document.getElementById("auth-gate").hidden = true;
   document.getElementById("editor-shell").hidden = false;
+  document.getElementById("app").hidden = false;
+  document.getElementById("public-state").hidden = true;
+  document.getElementById("preview-col").hidden = false;
+  document.body.classList.remove("public-mode");
+  document.getElementById("workspace-label").textContent = "Owner editor";
   setViewMode("form");
   setStep(activeStep);
+  if (remoteBaselineRequired) {
+    document.body.classList.add("needs-remote-baseline");
+    document.getElementById("remote-baseline-setup").hidden = false;
+  }
 }
+
+function initializeRemoteBaseline(resume, density) {
+  if (!remoteBaselineRequired) return false;
+  remoteBaselineRequired = false;
+  document.body.classList.remove("needs-remote-baseline");
+  document.getElementById("remote-baseline-setup").hidden = true;
+  replaceDocument(resume, density, { save: false });
+  setViewMode("form");
+  setStep(activeStep);
+  save();
+  showToast("Private CV baseline imported and syncing");
+  return true;
+}
+window.initializeRemoteBaseline = initializeRemoteBaseline;
 
 function showGate(message = "") {
   document.getElementById("editor-shell").hidden = true;
@@ -283,6 +308,86 @@ function showGate(message = "") {
   submit.disabled = !configured;
   document.getElementById("gate-setup-note").hidden = configured;
   if (configured) input.focus();
+}
+
+async function editCV() {
+  publicLoadId += 1;
+  if (!CVRemote.hasSession()) {
+    showGate();
+    return;
+  }
+  try {
+    await openEditor(await CVRemote.load());
+  } catch (error) {
+    if (error.status === 401 || !CVRemote.hasSession()) {
+      showGate("Your saved session expired. Enter the access phrase again.");
+      return;
+    }
+    openOfflineEditor();
+    showToast("Opened the saved local draft while offline", "⚠");
+  }
+}
+
+function returnToPublic() {
+  CVRemote.logout().catch(() => {});
+  document.getElementById("passphrase").value = "";
+  loadPublicCV();
+}
+
+async function loadPublicCV() {
+  const loadId = ++publicLoadId;
+  const shell = document.getElementById("editor-shell");
+  const app = document.getElementById("app");
+  const state = document.getElementById("public-state");
+  const preview = document.getElementById("preview-col");
+  const title = document.getElementById("public-state-title");
+  const message = document.getElementById("public-state-message");
+  const retry = document.getElementById("public-retry");
+  const status = document.getElementById("public-status");
+  remoteBaselineRequired = false;
+  document.body.classList.remove("needs-remote-baseline");
+  document.getElementById("remote-baseline-setup").hidden = true;
+  document.body.classList.add("public-mode");
+  document.getElementById("workspace-label").textContent = "Read-only public preview";
+  document.getElementById("auth-gate").hidden = true;
+  shell.hidden = false;
+  app.hidden = false;
+  state.hidden = false;
+  preview.hidden = true;
+  retry.hidden = true;
+  title.textContent = "Loading your CV";
+  message.textContent = "Connecting to the published CV…";
+  status.textContent = "Loading CV…";
+  setViewMode("preview");
+  try {
+    const result = await CVPublic.load();
+    if (loadId !== publicLoadId) return;
+    const document = result.document;
+    if (!document) {
+      title.textContent = "This CV is not published yet";
+      message.textContent = "The owner can sign in and import the existing CV baseline.";
+      status.textContent = "Not published";
+      return;
+    }
+    if (document.version !== 1 || !document.resume || typeof document.resume !== "object") {
+      throw new Error("The published CV has an unsupported format.");
+    }
+    // Rendering the public CV must not overwrite the owner's local draft density.
+    let ownerDensity = null;
+    try { ownerDensity = localStorage.getItem("cv_density"); } catch {}
+    replaceDocument(document.resume, document.density, { save: false });
+    try { if (ownerDensity) localStorage.setItem("cv_density", ownerDensity); } catch {}
+    state.hidden = true;
+    preview.hidden = false;
+    status.textContent = "Public preview";
+    setViewMode("preview");
+  } catch (error) {
+    if (loadId !== publicLoadId) return;
+    title.textContent = "CV preview unavailable";
+    message.textContent = error instanceof Error ? error.message : "Could not load the published CV.";
+    retry.hidden = false;
+    status.textContent = "Preview unavailable";
+  }
 }
 
 async function unlockCV(event) {
@@ -301,10 +406,7 @@ async function unlockCV(event) {
     await openEditor(remote);
   } catch (error) {
     if (CVRemote.hasSession()) {
-      startFromLocalDraft();
-      document.getElementById("auth-gate").hidden = true;
-      document.getElementById("editor-shell").hidden = false;
-      setViewMode("form");
+      openOfflineEditor();
       showToast("Opened the saved local draft while offline", "⚠");
     } else {
       message.textContent = error.status === 401 && /access denied/i.test(error.message)
@@ -332,13 +434,10 @@ async function reloadRemoteVersion() {
 }
 
 function signOut() {
+  window.closeAgentPanel?.();
   CVRemote.logout().catch(() => {});
-  replaceResume(createDefaultResume());
-  initializeEditor();
-  document.getElementById("editor-shell").hidden = true;
-  document.getElementById("auth-gate").hidden = false;
   document.getElementById("passphrase").value = "";
-  showGate();
+  loadPublicCV();
 }
 
 function printCV() {
@@ -366,27 +465,7 @@ CVRemote.onStatus((state) => {
 });
 
 async function bootstrap() {
-  if (!CVRemote.isConfigured()) {
-    showGate("Supabase is not configured for this build. Add the project URL and publishable key to the deployment secrets.");
-    return;
-  }
-  if (!CVRemote.hasSession()) {
-    showGate();
-    return;
-  }
-  try {
-    await openEditor(await CVRemote.load());
-  } catch (error) {
-    if (error.status === 401 || !CVRemote.hasSession()) {
-      showGate("Your saved session expired. Enter the access phrase again.");
-    } else {
-      startFromLocalDraft();
-      document.getElementById("auth-gate").hidden = true;
-      document.getElementById("editor-shell").hidden = false;
-      setViewMode("form");
-      showToast("Opened the saved local draft while offline", "⚠");
-    }
-  }
+  await loadPublicCV();
 }
 
 bootstrap();

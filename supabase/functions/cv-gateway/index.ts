@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { clientIp } from "./client-ip.mjs";
 
 type CvDocument = {
@@ -11,30 +11,40 @@ type GatewayRequest =
   | { action: "login"; passphrase: string }
   | { action: "load" }
   | { action: "save"; document: CvDocument; expectedRevision: number }
-  | { action: "logout" };
+  | { action: "logout" }
+  | { action: "create_agent_key"; label: string }
+  | { action: "list_agent_keys" }
+  | { action: "revoke_agent_key"; id: string }
+  | { action: "list_proposals" }
+  | { action: "review_proposal"; id: string; decision: "approve" | "reject" };
 
 const encoder = new TextEncoder();
 const MAX_DOCUMENT_BYTES = 512 * 1024;
 const MAX_REQUEST_BYTES = MAX_DOCUMENT_BYTES + 4096;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-let adminClient: ReturnType<typeof createClient> | null = null;
+type AdminClient = ReturnType<typeof createClient<any>>;
+let adminClient: AdminClient | null = null;
 
-function configuredOrigins(): Set<string> {
-  return new Set(
-    (Deno.env.get("CV_ALLOWED_ORIGINS") ?? "")
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .map((value) => {
-        try {
-          return new URL(value).origin.toLowerCase();
-        } catch {
-          return "";
-        }
-      })
-      .filter(Boolean),
-  );
+function configuredOrigins(): string[] {
+  return (Deno.env.get("CV_ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((value) => value.trim().replace(/\/$/, "").toLowerCase())
+    .filter((value) =>
+      (/^https:\/\/[a-z0-9.*-]+(?::\d+)?$/.test(value) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(value)) &&
+      (value.match(/\*/g) ?? []).length <= 1
+    );
+}
+
+function originAllowed(origin: string): boolean {
+  return configuredOrigins().some((pattern) => {
+    const wildcard = pattern.indexOf("*");
+    if (wildcard < 0) return pattern === origin;
+    const prefix = pattern.slice(0, wildcard);
+    const suffix = pattern.slice(wildcard + 1);
+    const variable = origin.slice(prefix.length, origin.length - suffix.length);
+    return origin.startsWith(prefix) && origin.endsWith(suffix) && !!variable && !variable.includes(".");
+  });
 }
 
 function corsHeaders(origin: string): HeadersInit {
@@ -114,7 +124,7 @@ function getAdminClient() {
   secretKey ||= Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!url || !secretKey) throw new Error("missing Supabase server configuration");
 
-  adminClient = createClient(url, secretKey, {
+  adminClient = createClient<any>(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
   return adminClient;
@@ -163,7 +173,7 @@ function tokenFrom(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-async function requireSession(request: Request, db: ReturnType<typeof createClient>) {
+async function requireSession(request: Request, db: AdminClient) {
   const token = tokenFrom(request);
   if (!token) return null;
 
@@ -182,7 +192,7 @@ async function handleLogin(
   request: Request,
   origin: string,
   body: GatewayRequest,
-  db: ReturnType<typeof createClient>,
+  db: AdminClient,
 ): Promise<Response> {
   if (!("passphrase" in body) || typeof body.passphrase !== "string" || body.passphrase.length > 1024) {
     return errorResponse(origin, 400, "Invalid request");
@@ -227,7 +237,7 @@ async function handleLogin(
   return jsonResponse(origin, { token, expiresAt });
 }
 
-async function currentDocument(db: ReturnType<typeof createClient>) {
+async function currentDocument(db: AdminClient) {
   const { data, error } = await db
     .from("cv_documents")
     .select("document, revision, updated_at")
@@ -237,10 +247,91 @@ async function currentDocument(db: ReturnType<typeof createClient>) {
   return data;
 }
 
+async function handleOwnerExtras(
+  origin: string,
+  body: GatewayRequest,
+  db: AdminClient,
+): Promise<Response | null> {
+  if (body.action === "create_agent_key") {
+    const label = typeof body.label === "string" ? body.label.trim() : "";
+    if (!label || label.length > 60) return errorResponse(origin, 400, "Use an agent label from 1 to 60 characters.");
+    const { count, error: countError } = await db.from("cv_agent_keys")
+      .select("id", { count: "exact", head: true }).is("revoked_at", null);
+    if (countError) throw countError;
+    if ((count ?? 0) >= 25) return errorResponse(origin, 429, "Revoke an unused agent key before creating another.");
+    const token = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const { data, error } = await db.from("cv_agent_keys").insert({
+      label,
+      token_hash: await sha256(token),
+    }).select("id, label, created_at").single();
+    if (error) throw error;
+    return jsonResponse(origin, { ...data, token });
+  }
+
+  if (body.action === "list_agent_keys") {
+    const { data, error } = await db.from("cv_agent_keys")
+      .select("id, label, created_at, last_used_at, revoked_at")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return jsonResponse(origin, { keys: data ?? [] });
+  }
+
+  if (body.action === "revoke_agent_key") {
+    if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) return errorResponse(origin, 400, "Invalid agent key.");
+    const { error } = await db.from("cv_agent_keys")
+      .update({ revoked_at: new Date().toISOString() }).eq("id", body.id).is("revoked_at", null);
+    if (error) throw error;
+    return jsonResponse(origin, { ok: true });
+  }
+
+  if (body.action === "list_proposals") {
+    const [{ data, error }, current] = await Promise.all([
+      db.from("cv_edit_proposals")
+        .select("id, agent_label, base_revision, rationale, sources, changes, proposed_document, status, created_at")
+        .in("status", ["pending", "stale"]).order("created_at", { ascending: false }).limit(100),
+      currentDocument(db),
+    ]);
+    if (error) throw error;
+    return jsonResponse(origin, {
+      proposals: data ?? [],
+      currentRevision: current?.revision ?? 0,
+      currentDocument: current?.document ?? null,
+    });
+  }
+
+  if (body.action === "review_proposal") {
+    if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id) ||
+        !["approve", "reject"].includes(body.decision)) {
+      return errorResponse(origin, 400, "Invalid proposal decision.");
+    }
+    if (body.decision === "reject") {
+      const { data, error } = await db.from("cv_edit_proposals")
+        .update({ status: "rejected", reviewed_at: new Date().toISOString() })
+        .eq("id", body.id).in("status", ["pending", "stale"]).select("id").maybeSingle();
+      if (error) throw error;
+      return data ? jsonResponse(origin, { status: "rejected" }) : errorResponse(origin, 409, "This proposal has already been reviewed.");
+    }
+
+    const { data, error } = await db.rpc("approve_cv_edit_proposal", { p_proposal_id: body.id });
+    if (error) throw error;
+    if (data?.status === "stale") return jsonResponse(origin, data, 409);
+    if (data?.status !== "approved") return errorResponse(origin, 409, "This proposal is no longer pending.");
+    const current = await currentDocument(db);
+    return jsonResponse(origin, {
+      status: "approved",
+      revision: current?.revision ?? data.revision,
+      document: current?.document ?? null,
+      updatedAt: current?.updated_at ?? null,
+    });
+  }
+
+  return null;
+}
+
 async function handleSave(
   origin: string,
   body: GatewayRequest,
-  db: ReturnType<typeof createClient>,
+  db: AdminClient,
 ): Promise<Response> {
   if (body.action !== "save" || !isCvDocument(body.document) ||
       !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0) {
@@ -282,9 +373,9 @@ async function handleSave(
 
 async function handleRequest(request: Request): Promise<Response> {
   const originHeader = request.headers.get("origin");
-  const allowedOrigins = configuredOrigins();
-  const origin = originHeader ? new URL(originHeader).origin.toLowerCase() : "";
-  if (!origin || !allowedOrigins.has(origin)) return new Response("Forbidden", { status: 403 });
+  let origin = "";
+  try { origin = originHeader ? new URL(originHeader).origin.toLowerCase() : ""; } catch {}
+  if (!origin || !originAllowed(origin)) return new Response("Forbidden", { status: 403 });
 
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -310,10 +401,14 @@ async function handleRequest(request: Request): Promise<Response> {
 
   const db = getAdminClient();
   if (body.action === "login") return handleLogin(request, origin, body, db);
-  if (!["load", "save", "logout"].includes(body.action)) return errorResponse(origin, 400, "Unknown action");
+  const ownerActions = ["load", "save", "logout", "create_agent_key", "list_agent_keys", "revoke_agent_key", "list_proposals", "review_proposal"];
+  if (!ownerActions.includes(body.action)) return errorResponse(origin, 400, "Unknown action");
 
   const session = await requireSession(request, db);
   if (!session) return errorResponse(origin, 401, "Access denied");
+
+  const extrasResponse = await handleOwnerExtras(origin, body, db);
+  if (extrasResponse) return extrasResponse;
 
   if (body.action === "load") {
     const document = await currentDocument(db);
@@ -342,7 +437,7 @@ Deno.serve(async (request) => {
     const originHeader = request.headers.get("origin") ?? "";
     let origin = "";
     try { origin = new URL(originHeader).origin.toLowerCase(); } catch {}
-    if (!configuredOrigins().has(origin)) return new Response("Request failed", { status: 500 });
+    if (!originAllowed(origin)) return new Response("Request failed", { status: 500 });
     return errorResponse(origin, 500, "Remote request failed");
   }
 });

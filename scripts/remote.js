@@ -150,6 +150,31 @@
     if (current) await request("logout", {}, current);
   }
 
+  async function createAgentKey(label) {
+    return request("create_agent_key", { label });
+  }
+
+  async function listAgentKeys() {
+    return request("list_agent_keys");
+  }
+
+  async function revokeAgentKey(id) {
+    return request("revoke_agent_key", { id });
+  }
+
+  async function listProposals() {
+    return request("list_proposals");
+  }
+
+  async function reviewProposal(id, decision) {
+    if (decision === "approve" && (pending || sending || conflicted)) {
+      throw new RemoteError("Save or resolve your local edits before approving an AI proposal.", 400);
+    }
+    const result = await request("review_proposal", { id, decision });
+    if (decision === "approve" && Number.isSafeInteger(result.revision)) rememberRevision(result.revision);
+    return result;
+  }
+
   async function flush() {
     if (sending || !pending || !hasSession()) return;
     sending = true;
@@ -209,10 +234,39 @@
     load,
     save,
     logout,
+    createAgentKey,
+    listAgentKeys,
+    revokeAgentKey,
+    listProposals,
+    reviewProposal,
     queueSave,
     markConflict,
     onStatus,
     hasSession,
     clearSession
   };
+})(window);
+
+/* Anonymous read-only projection used for the public CV preview. */
+(function (window) {
+  async function load() {
+    const { url, publishableKey } = window.CV_SUPABASE_CONFIG || {};
+    if (typeof url !== "string" || !/^https:\/\//i.test(url) || typeof publishableKey !== "string" || !publishableKey) {
+      throw new Error("Public CV access is not configured for this deployment.");
+    }
+    let response;
+    try {
+      response = await fetch(url.replace(/\/$/, "") + "/functions/v1/cv-public", {
+        headers: { apikey: publishableKey },
+        cache: "no-store",
+      });
+    } catch {
+      throw new Error("Could not load the public CV. Check the network and Supabase function deployment.");
+    }
+    let result = {};
+    try { result = await response.json(); } catch {}
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : `Public CV request failed (${response.status}).`);
+    return result;
+  }
+  window.CVPublic = { load };
 })(window);

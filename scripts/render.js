@@ -430,6 +430,8 @@ function render(persist = true){
 }
 
 function save(){
+  // The public preview is read-only and must never replace the owner's local draft.
+  if (document.body.classList.contains('public-mode')) return;
   try {
     D.name = document.getElementById('f-name').value;
     D.title = document.getElementById('f-title').value;
