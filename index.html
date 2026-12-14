@@ -148,8 +148,10 @@
 
 <div id="agent-overlay" class="ai-overlay" onclick="if(event.target===this)closeAgentPanel()">
   <section class="ai-modal agent-modal" role="dialog" aria-modal="true" aria-labelledby="agent-title">
-    <header class="ai-hd"><h2 id="agent-title" class="ai-title">AI connections and proposals</h2><button class="ai-x" type="button" onclick="closeAgentPanel()" aria-label="Close">×</button></header>
+    <header class="ai-hd"><h2 id="agent-title" class="ai-title" tabindex="-1">AI connections and proposals</h2><button class="ai-x" type="button" onclick="closeAgentPanel()" aria-label="Close">×</button></header>
     <div class="ai-body agent-body">
+      <p id="agent-panel-message" class="agent-message" aria-live="polite"></p>
+      <section class="agent-section agent-proposals"><h3>AI edit proposals</h3><div id="agent-proposal-list" class="agent-list"></div></section>
       <form class="agent-create" onsubmit="createAgentKey(event)">
         <div><label class="ai-lbl" for="agent-label">Connection name</label><input id="agent-label" class="ai-input" maxlength="60" required placeholder="e.g. Personal assistant"></div>
         <button class="ai-btn ai-btn-primary" type="submit">Create key</button>
@@ -161,8 +163,6 @@
         <div class="agent-token-actions"><button class="ai-btn ai-btn-ghost" type="button" onclick="copyAgentKey()">Copy key</button><button class="ai-btn ai-btn-primary" type="button" onclick="dismissAgentKey()">Done</button></div>
       </div>
       <section class="agent-section"><h3>Active and revoked keys</h3><div id="agent-key-list" class="agent-list"></div></section>
-      <section class="agent-section"><h3>AI edit proposals</h3><div id="agent-proposal-list" class="agent-list"></div></section>
-      <p id="agent-panel-message" class="agent-message" aria-live="polite"></p>
     </div>
   </section>
 </div>

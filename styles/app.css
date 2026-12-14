@@ -496,6 +496,8 @@ body.needs-remote-baseline #step-rail,body.needs-remote-baseline #form-panel,bod
 .agent-token-card>span{font-size:11px;}
 .agent-token-actions{display:flex;justify-content:flex-end;gap:8px;}
 .agent-section{margin-top:20px;}
+.agent-proposals{margin:0 0 20px;}
+#agent-title:focus{outline:none;}
 .agent-section h3{margin-bottom:9px;color:var(--ink);font-size:12px;}
 .agent-list{display:grid;gap:9px;}
 .agent-empty{padding:12px;border:1px dashed var(--line-2);border-radius:8px;color:var(--ink-3);font-size:11px;}

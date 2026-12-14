@@ -134,7 +134,7 @@
     const endpoint = config.url ? `${config.url.replace(/\/$/, "")}/functions/v1/cv-mcp/mcp` : "Supabase URL is not configured";
     document.getElementById("agent-mcp-url").textContent = endpoint;
     overlay().classList.add("open");
-    document.getElementById("agent-label").focus();
+    document.getElementById("agent-title").focus();
     refreshAgentPanel();
   }
 
