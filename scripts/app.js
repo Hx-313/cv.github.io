@@ -231,7 +231,7 @@ function openOfflineEditor() {
   document.getElementById("public-state").hidden = true;
   document.getElementById("preview-col").hidden = false;
   document.body.classList.remove("public-mode");
-  document.getElementById("workspace-label").textContent = "Owner editor";
+  window.CVVariants.updateLabel();
   setViewMode("form");
 }
 
@@ -272,7 +272,7 @@ async function openEditor(remoteResult) {
   document.getElementById("public-state").hidden = true;
   document.getElementById("preview-col").hidden = false;
   document.body.classList.remove("public-mode");
-  document.getElementById("workspace-label").textContent = "Owner editor";
+  window.CVVariants.updateLabel();
   setViewMode("form");
   setStep(activeStep);
   if (remoteBaselineRequired) {

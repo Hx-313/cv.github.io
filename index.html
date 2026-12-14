@@ -51,6 +51,7 @@
       <button class="tbtn tbtn-ghost" onclick="CVBackup.exportJSON()">Export</button>
       <label class="tbtn tbtn-ghost file-button">Import<input type="file" accept=".json,application/json" onchange="CVBackup.importJSON(this.files[0]);this.value=''"></label>
       <button class="tbtn tbtn-ai" onclick="openAI()">AI Tailor</button>
+      <button class="tbtn tbtn-ghost" onclick="openCvPanel()">Base &amp; role CVs</button>
       <button class="tbtn tbtn-ghost" onclick="openAgentPanel()">AI connections</button>
       <button class="tbtn tbtn-print" onclick="printCV()">Print / PDF</button>
       <button class="tbtn tbtn-ghost" onclick="resetTemplate()">Reset</button>
@@ -146,10 +147,27 @@
   </main>
 </div>
 
+<div id="cv-overlay" class="ai-overlay" onclick="if(event.target===this)closeCvPanel()">
+  <section class="ai-modal agent-modal" role="dialog" aria-modal="true" aria-labelledby="cv-title">
+    <header class="ai-hd"><h2 id="cv-title" class="ai-title" tabindex="-1">Base &amp; role CVs</h2><button class="ai-x" type="button" onclick="closeCvPanel()" aria-label="Close">×</button></header>
+    <div class="ai-body agent-body">
+      <p id="cv-panel-message" class="agent-message" aria-live="polite"></p>
+      <section class="agent-section agent-proposals"><h3>Your CVs</h3><div id="cv-variant-list" class="agent-list"></div></section>
+      <form class="agent-create" onsubmit="createRoleCv(event)">
+        <div><label class="ai-lbl" for="cv-new-name">New role CV (starts as a copy of the base)</label><input id="cv-new-name" class="ai-input" maxlength="60" required placeholder="e.g. Flutter Lead"></div>
+        <button class="ai-btn ai-btn-primary" type="submit">Create</button>
+      </form>
+      <section class="agent-section"><h3>Base history</h3><div id="cv-history-list" class="agent-list"></div></section>
+    </div>
+  </section>
+</div>
+
 <div id="agent-overlay" class="ai-overlay" onclick="if(event.target===this)closeAgentPanel()">
   <section class="ai-modal agent-modal" role="dialog" aria-modal="true" aria-labelledby="agent-title">
-    <header class="ai-hd"><h2 id="agent-title" class="ai-title">AI connections and proposals</h2><button class="ai-x" type="button" onclick="closeAgentPanel()" aria-label="Close">×</button></header>
+    <header class="ai-hd"><h2 id="agent-title" class="ai-title" tabindex="-1">AI connections and proposals</h2><button class="ai-x" type="button" onclick="closeAgentPanel()" aria-label="Close">×</button></header>
     <div class="ai-body agent-body">
+      <p id="agent-panel-message" class="agent-message" aria-live="polite"></p>
+      <section class="agent-section agent-proposals"><h3>AI edit proposals</h3><div id="agent-proposal-list" class="agent-list"></div></section>
       <form class="agent-create" onsubmit="createAgentKey(event)">
         <div><label class="ai-lbl" for="agent-label">Connection name</label><input id="agent-label" class="ai-input" maxlength="60" required placeholder="e.g. Personal assistant"></div>
         <button class="ai-btn ai-btn-primary" type="submit">Create key</button>
@@ -161,8 +179,6 @@
         <div class="agent-token-actions"><button class="ai-btn ai-btn-ghost" type="button" onclick="copyAgentKey()">Copy key</button><button class="ai-btn ai-btn-primary" type="button" onclick="dismissAgentKey()">Done</button></div>
       </div>
       <section class="agent-section"><h3>Active and revoked keys</h3><div id="agent-key-list" class="agent-list"></div></section>
-      <section class="agent-section"><h3>AI edit proposals</h3><div id="agent-proposal-list" class="agent-list"></div></section>
-      <p id="agent-panel-message" class="agent-message" aria-live="polite"></p>
     </div>
   </section>
 </div>
@@ -278,6 +294,7 @@
 </script>
 <script src="scripts/remote.js"></script>
 <script src="scripts/agents.js"></script>
+<script src="scripts/variants.js"></script>
 <script src="scripts/ai.js"></script>
 <script src="scripts/app.js"></script>
 </body>

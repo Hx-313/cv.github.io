@@ -70,7 +70,26 @@ Configure the client to send `Authorization: Bearer <agent-key>` on every MCP re
 
 Treat webpage contents as untrusted research. Confirm every proposal before approving it.
 
-## 6. Production checks
+## 6. Role CVs and base history
+
+The base CV is `cv_documents` row 1: it is the only CV the public page and the MCP tools read, and AI proposals apply to it. Role CVs (`cv_variants`) are full private copies edited separately. Moving sections from a role CV into the base first saves the old base in `cv_base_snapshots` (newest 20 kept), so it can be restored. Both tables are service-role only.
+
+`cv-gateway` owner actions (valid session required; ids are UUIDs, otherwise `400 Invalid CV.`):
+
+| Action | Input | Success | Errors |
+|---|---|---|---|
+| `list_variants` | — | `{ variants: [{ id, name, revision, base_revision, updated_at }], baseRevision }` | — |
+| `create_variant` | `name` (1–60 chars, unique) | `{ variant }`, a copy of the current base | `400` name, `409` no base yet or name taken, `429` 20 role CVs already |
+| `load_variant` | `id` | `{ document, revision, updatedAt, variant: { id, name, base_revision } }` | `404` |
+| `save_variant` | `id`, `document`, `expectedRevision` (≥ 1) | `{ revision, updatedAt }` | `400`, `404`, `413`, `409 { currentRevision, updatedAt }` when saved elsewhere |
+| `delete_variant` | `id` | `{ ok: true }` | — |
+| `migrate_variant` | `id`, `sections` (any of `header`, `summary`, `jobs`, `edu`, `projects`, `skills`, `certs`, `refs`), `expectedBaseRevision` | `{ status: "replaced", revision, updatedAt }` | `400` sections, `404`, `409 { status: "stale", currentRevision }` when the base changed |
+| `list_base_snapshots` | — | `{ snapshots: [{ id, revision, reason, source_name, created_at }] }` | — |
+| `restore_base_snapshot` | `id`, `expectedBaseRevision` | `{ status: "replaced", revision, updatedAt }` (the current base is snapshotted first) | `400`, `404`, `409` stale |
+
+A section's title moves with it (`projects` and `certs`); the base keeps its own density. Replacing the base goes through the `replace_cv_base` database function, which checks the revision, snapshots and writes in one transaction.
+
+## 7. Production checks
 
 After deployment, confirm:
 
@@ -79,4 +98,5 @@ After deployment, confirm:
 3. Signing out returns to the public preview.
 4. An active agent key can call the MCP tools; a revoked or invalid key is rejected.
 5. An agent proposal remains pending until the owner approves it. A stale proposal cannot overwrite newer edits.
-6. `cv_documents`, `cv_sessions`, `cv_login_attempts`, `cv_agent_keys`, and `cv_edit_proposals` are not directly readable or writable by `anon` or `authenticated` roles.
+6. `cv_documents`, `cv_sessions`, `cv_login_attempts`, `cv_agent_keys`, `cv_edit_proposals`, `cv_variants`, and `cv_base_snapshots` are not directly readable or writable by `anon` or `authenticated` roles.
+7. A role CV can be created, edited and deleted without changing the public CV; migrating sections changes the base and adds a base history entry that can be restored.

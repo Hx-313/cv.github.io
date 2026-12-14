@@ -7,12 +7,7 @@
     node.classList.toggle("error", error);
   };
 
-  function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
+  const element = makeElement;
 
   function valueText(value) {
     return typeof value === "string" ? value : JSON.stringify(value ?? "");
@@ -134,7 +129,7 @@
     const endpoint = config.url ? `${config.url.replace(/\/$/, "")}/functions/v1/cv-mcp/mcp` : "Supabase URL is not configured";
     document.getElementById("agent-mcp-url").textContent = endpoint;
     overlay().classList.add("open");
-    document.getElementById("agent-label").focus();
+    document.getElementById("agent-title").focus();
     refreshAgentPanel();
   }
 
@@ -199,8 +194,8 @@
     try {
       const result = await CVRemote.reviewProposal(id, decision);
       if (decision === "approve") {
-        storeRemoteDocument({ document: result.document, revision: result.revision, updatedAt: result.updatedAt });
-        showToast("AI proposal approved and saved");
+        if (!CVRemote.activeVariant()) storeRemoteDocument({ document: result.document, revision: result.revision, updatedAt: result.updatedAt });
+        showToast(CVRemote.activeVariant() ? "AI proposal approved and saved to the base CV" : "AI proposal approved and saved");
       } else {
         message("Proposal rejected.");
       }
