@@ -163,17 +163,19 @@ function adjustScale() {
   const outer = document.getElementById('cv-scale-outer');
   if (!panel || !wrapper || !outer) return;
 
-  const containerWidth = panel.clientWidth - 56; // padding
-  const pageWidthPx = 794; // ~210mm at 96dpi
+  const style = getComputedStyle(panel);
+  const containerWidth = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const fit = previewScale(containerWidth);
 
-  if (containerWidth < pageWidthPx) {
-    const scale = containerWidth / pageWidthPx;
-    wrapper.style.transform = 'scale(' + scale + ')';
-    wrapper.style.transformOrigin = 'top center';
+  if (fit.scale < 1) {
+    wrapper.style.width = fit.wrapperWidthPx + 'px';
+    wrapper.style.transform = 'scale(' + fit.scale + ')';
+    wrapper.style.transformOrigin = fit.transformOrigin;
     // Set outer height so scroll works properly
-    outer.style.height = (wrapper.scrollHeight * scale) + 'px';
-    outer.style.width = containerWidth + 'px';
+    outer.style.height = (wrapper.scrollHeight * fit.scale) + 'px';
+    outer.style.width = fit.outerWidthPx + 'px';
   } else {
+    wrapper.style.width = '';
     wrapper.style.transform = 'none';
     outer.style.height = 'auto';
     outer.style.width = '210mm';
@@ -190,6 +192,13 @@ function render(persist = true){
   const loc     = document.getElementById('f-location').value;
   const summary = document.getElementById('f-summary').value;
   const skills  = document.getElementById('f-skills').value.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+
+  // The measuring node lives inside the scaled preview. getBoundingClientRect()
+  // reports transformed sizes, so on narrow screens every block measured ~40%
+  // short and the whole CV "fit" on one page. Measure at true size; adjustScale()
+  // reapplies the scale once the pages are rendered.
+  const scaleWrapper = document.getElementById('cv-scale-wrapper');
+  if (scaleWrapper) scaleWrapper.style.transform = 'none';
 
   updateMaxContentHeight();
 
