@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { clientIp } from "./client-ip.mjs";
+import { handleVariantAction, VARIANT_ACTIONS } from "./variant-actions.ts";
 
 type CvDocument = {
   version: 1;
@@ -401,7 +402,7 @@ async function handleRequest(request: Request): Promise<Response> {
 
   const db = getAdminClient();
   if (body.action === "login") return handleLogin(request, origin, body, db);
-  const ownerActions = ["load", "save", "logout", "create_agent_key", "list_agent_keys", "revoke_agent_key", "list_proposals", "review_proposal"];
+  const ownerActions = ["load", "save", "logout", "create_agent_key", "list_agent_keys", "revoke_agent_key", "list_proposals", "review_proposal", ...VARIANT_ACTIONS];
   if (!ownerActions.includes(body.action)) return errorResponse(origin, 400, "Unknown action");
 
   const session = await requireSession(request, db);
@@ -409,6 +410,19 @@ async function handleRequest(request: Request): Promise<Response> {
 
   const extrasResponse = await handleOwnerExtras(origin, body, db);
   if (extrasResponse) return extrasResponse;
+
+  if (VARIANT_ACTIONS.includes(body.action)) {
+    const variantResponse = await handleVariantAction(body, {
+      db,
+      origin,
+      json: jsonResponse,
+      fail: errorResponse,
+      isCvDocument,
+      documentTooLarge: (value) => encoder.encode(JSON.stringify(value)).length > MAX_DOCUMENT_BYTES,
+      base: () => currentDocument(db),
+    });
+    if (variantResponse) return variantResponse;
+  }
 
   if (body.action === "load") {
     const document = await currentDocument(db);
