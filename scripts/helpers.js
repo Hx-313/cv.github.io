@@ -77,3 +77,10 @@ function tog(hd){
   hd.nextElementSibling.classList.toggle('open');
   hd.querySelector('.blk-arr').classList.toggle('open');
 }
+/* Creates an element with optional class and plain text (never HTML). */
+function makeElement(tag, className, text){
+  const node = document.createElement(tag);
+  if(className) node.className = className;
+  if(text !== undefined) node.textContent = text;
+  return node;
+}

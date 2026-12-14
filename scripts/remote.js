@@ -2,6 +2,7 @@
 (function (window) {
   const SESSION_KEY = "cv_remote_session";
   const REVISION_KEY = "cv_remote_revision";
+  const ACTIVE_VARIANT_KEY = "cv_active_variant";
   let revision = Number(localStorage.getItem(REVISION_KEY)) || 0;
   let timer = null;
   let expiryTimer = null;
@@ -123,8 +124,34 @@
     return result;
   }
 
+  /* The open role CV ({ id, name }), or null for the base CV. The local draft and revision belong to it. */
+  function activeVariant() {
+    try {
+      const value = JSON.parse(localStorage.getItem(ACTIVE_VARIANT_KEY) || "null");
+      return value && typeof value.id === "string" && typeof value.name === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function setActiveVariant(variant) {
+    if (variant) localStorage.setItem(ACTIVE_VARIANT_KEY, JSON.stringify({ id: variant.id, name: variant.name }));
+    else localStorage.removeItem(ACTIVE_VARIANT_KEY);
+  }
+
   async function load() {
-    const result = await request("load");
+    const variant = activeVariant();
+    let result;
+    try {
+      result = variant ? await request("load_variant", { id: variant.id }) : await request("load");
+    } catch (error) {
+      if (variant && error.status === 404) {
+        // The local draft belonged to the deleted role CV; it must not be pushed into the base.
+        setActiveVariant(null);
+        localStorage.removeItem("cv_local_updated_at");
+      }
+      throw error;
+    }
     conflicted = false;
     pending = null;
     if (timer) clearTimeout(timer);
@@ -133,7 +160,10 @@
   }
 
   async function save(document, expectedRevision = revision) {
-    const result = await request("save", { document, expectedRevision });
+    const variant = activeVariant();
+    const result = variant
+      ? await request("save_variant", { id: variant.id, document, expectedRevision })
+      : await request("save", { document, expectedRevision });
     rememberRevision(result.revision);
     localStorage.setItem("cv_last_synced_at", result.updatedAt);
     localStorage.setItem("cv_local_updated_at", result.updatedAt);
@@ -171,8 +201,47 @@
       throw new RemoteError("Save or resolve your local edits before approving an AI proposal.", 400);
     }
     const result = await request("review_proposal", { id, decision });
-    if (decision === "approve" && Number.isSafeInteger(result.revision)) rememberRevision(result.revision);
+    if (decision === "approve" && !activeVariant() && Number.isSafeInteger(result.revision)) rememberRevision(result.revision);
     return result;
+  }
+
+  /* Opens a role CV, or the base CV when variant is null. Refused while edits are unsaved, so none are lost. */
+  async function openVariant(variant) {
+    if (pending || sending || conflicted) {
+      throw new RemoteError("Wait until your edits are saved before switching CVs.", 409);
+    }
+    setActiveVariant(variant);
+    return load();
+  }
+
+  async function listVariants() {
+    return request("list_variants");
+  }
+
+  async function createVariant(name) {
+    return request("create_variant", { name });
+  }
+
+  async function deleteVariant(id) {
+    const result = await request("delete_variant", { id });
+    if (activeVariant()?.id === id) setActiveVariant(null);
+    return result;
+  }
+
+  async function migrateVariant(id, sections, expectedBaseRevision) {
+    return request("migrate_variant", { id, sections, expectedBaseRevision });
+  }
+
+  async function listBaseSnapshots() {
+    return request("list_base_snapshots");
+  }
+
+  async function restoreBaseSnapshot(id, expectedBaseRevision) {
+    return request("restore_base_snapshot", { id, expectedBaseRevision });
+  }
+
+  function hasUnsavedChanges() {
+    return !!(pending || sending || conflicted);
   }
 
   async function flush() {
@@ -239,6 +308,15 @@
     revokeAgentKey,
     listProposals,
     reviewProposal,
+    activeVariant,
+    openVariant,
+    listVariants,
+    createVariant,
+    deleteVariant,
+    migrateVariant,
+    listBaseSnapshots,
+    restoreBaseSnapshot,
+    hasUnsavedChanges,
     queueSave,
     markConflict,
     onStatus,
